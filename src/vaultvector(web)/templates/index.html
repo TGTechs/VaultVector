@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+    {% if stats %}
+    {% for metal, info in stats.items() %}
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-2" style="color: var(--accent-gold);">{{ info.label }}</h3>
+        <div class="text-3xl font-bold">${{ info.price }}</div>
+        <div class="text-sm text-gray-400 mt-2">{{ info.days }} days of data</div>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="card">
+        <p class="text-gray-400">No data available. Run <code class="text-gold">make ingest</code> to download data.</p>
+    </div>
+    {% endif %}
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">Quick Links</h3>
+        <div class="grid grid-cols-2 gap-4">
+            <a href="/prices/gold" class="feature-card block">
+                <h4 class="font-semibold">Gold Prices</h4>
+                <p class="text-sm text-gray-400">View gold price history and chart</p>
+            </a>
+            <a href="/prices/silver" class="feature-card block">
+                <h4 class="font-semibold">Silver Prices</h4>
+                <p class="text-sm text-gray-400">View silver price history and chart</p>
+            </a>
+            <a href="/planetary" class="feature-card block">
+                <h4 class="font-semibold">Planetary Positions</h4>
+                <p class="text-sm text-gray-400">Current and historical planetary data</p>
+            </a>
+            <a href="/forecast" class="feature-card block">
+                <h4 class="font-semibold">Forecast</h4>
+                <p class="text-sm text-gray-400">Price forecasts and model results</p>
+            </a>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">System Status</h3>
+        <div class="space-y-3">
+            <div class="flex justify-between">
+                <span class="text-gray-400">Version</span>
+                <span class="font-mono">{{ version }}</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-gray-400">Planetary Features</span>
+                <span class="{% if planetary_available %}text-green-400{% else %}text-red-400{% endif %}">
+                    {% if planetary_available %}Available ({{ planetary_rows }} rows){% else %}Not available{% endif %}
+                </span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-gray-400">Planetary Mode</span>
+                <span class="text-gray-300">{{ planetary_config.sidereal and 'Sidereal' or 'Tropical' }} ({{ planetary_config.ayanamsa }})</span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -19,6 +19,7 @@ models_store/*
 .vscode/
 angular-ui/node_modules/
 angular-ui/.angular/
+angular-ui/dist/
 *.log
 .DS_Store
 *.tar.gz
