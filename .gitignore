@@ -10,6 +10,7 @@ mlruns/
 data/raw/*
 data/interim/*
 data/processed/*
+data/models/*
 !data/**/.gitkeep
 models_store/*
 !models_store/.gitkeep
