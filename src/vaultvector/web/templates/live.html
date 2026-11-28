@@ -1,0 +1,526 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Header with controls -->
+<div class="card mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+        <h3 class="text-xl font-semibold" style="color: var(--accent-gold);">Live Trading View — {{ metal_label }}</h3>
+        <div class="flex items-center gap-4 text-sm text-gray-400">
+            <span id="connectionStatus" class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-gray-500" id="statusDot"></span>
+                <span id="statusText">Connecting...</span>
+            </span>
+            <span id="lastUpdate"></span>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div>
+            <label class="text-sm text-gray-400">Symbol</label>
+            <select id="symbolSelect" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white">
+                {% for m, cfg in METALS_CFG.items() %}
+                <option value="{{ m }}" {% if m == metal %}selected{% endif %}>{{ cfg.label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="text-sm text-gray-400">Timeframe</label>
+            <select id="timeframeSelect" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white">
+                <option value="1m">1 Minute</option>
+                <option value="5m" selected>5 Minutes</option>
+                <option value="15m">15 Minutes</option>
+                <option value="1h">1 Hour</option>
+                <option value="1d">1 Day</option>
+            </select>
+        </div>
+        <div>
+            <label class="text-sm text-gray-400">Horizon</label>
+            <select id="horizonSelect" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white">
+                {% for h in horizons %}
+                <option value="{{ h }}" {% if h == 30 %}selected{% endif %}>{{ h }} day{% if h > 1 %}s{% endif %}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="text-sm text-gray-400">Model</label>
+            <select id="modelSelect" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white">
+                <option value="market_macro">Market + Macro</option>
+                <option value="planetary_only">Planetary Only</option>
+                <option value="market_macro_planetary">Market + Macro + Planetary</option>
+            </select>
+        </div>
+        <div class="flex items-end">
+            <button id="refreshBtn" class="w-full px-4 py-2 bg-gold-500 text-black rounded hover:bg-gold-400 transition">
+                Refresh Prediction
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Main chart area -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+    <!-- Chart (2/3 width) -->
+    <div class="lg:col-span-2 card" style="min-height: 500px;">
+        <div class="flex items-center justify-between mb-3">
+            <h3 class="text-lg font-semibold" style="color: var(--accent-gold);">{{ metal_label }} Live Chart</h3>
+            <div class="flex items-center gap-2 text-sm">
+                <label class="flex items-center gap-1 text-gray-400">
+                    <input type="checkbox" id="showPlanetary" checked> Show Planetary Predictions
+                </label>
+                <label class="flex items-center gap-1 text-gray-400">
+                    <input type="checkbox" id="showVolume" checked> Volume
+                </label>
+            </div>
+        </div>
+        <div id="chartContainer" style="height: 450px;"></div>
+    </div>
+
+    <!-- Side panel: Planetary prediction & positions (1/3 width) -->
+    <div class="lg:col-span-1 space-y-4">
+        <!-- Current Planetary Prediction -->
+        <div class="card">
+            <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-silver);">🪐 Planetary Prediction</h3>
+            <div class="space-y-3" id="planetaryPrediction">
+                <div class="flex">
+                    <span class="text-gray-400">Direction:</span>
+                    <span id="plDirection" class="text-xl font-bold text-gray-300">Loading...</span>
+                </div>
+                <div class="flex">
+                    <span class="text-gray-400">Confidence:</span>
+                    <span id="plConfidence" class="text-gray-300">—</span>
+                </div>
+                <div class="flex">
+                    <span class="text-gray-400">Model:</span>
+                    <span id="plModel" class="text-gray-300">—</span>
+                </div>
+                <div id="plProbs" class="text-sm text-gray-400"></div>
+                <hr class="border-gray-700">
+                <div class="text-xs text-gray-500">
+                    Based on planetary positions & transits only (no market data)
+                </div>
+            </div>
+        </div>
+
+        <!-- Market + Macro Prediction -->
+        <div class="card">
+            <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">📈 Market + Macro Prediction</h3>
+            <div class="space-y-3" id="marketPrediction">
+                <div class="flex">
+                    <span class="text-gray-400">Direction:</span>
+                    <span id="mmDirection" class="text-xl font-bold text-gray-300">Loading...</span>
+                </div>
+                <div class="flex">
+                    <span class="text-gray-400">Confidence:</span>
+                    <span id="mmConfidence" class="text-gray-300">—</span>
+                </div>
+                <div class="flex">
+                    <span class="text-gray-400">Model:</span>
+                    <span id="mmModel" class="text-gray-300">—</span>
+                </div>
+                <div id="mmProbs" class="text-sm text-gray-400"></div>
+                <hr class="border-gray-700">
+                <div class="text-xs text-gray-500">
+                    Based on technical indicators + FRED macro data
+                </div>
+            </div>
+        </div>
+
+        <!-- Current Planetary Positions -->
+        <div class="card">
+            <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-silver);">Current Planetary Positions</h3>
+            <div id="planetaryPositions" class="text-sm">
+                <table class="data-table w-full">
+                    <thead>
+                        <tr>
+                            <th>Body</th>
+                            <th>Longitude</th>
+                            <th>Sign</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="planetaryBody">
+                        <tr><td colspan="4" class="text-center text-gray-400">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Live Price Info -->
+        <div class="card">
+            <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">Live Quote</h3>
+            <div class="space-y-2" id="liveQuote">
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Last Price</span>
+                    <span id="lastPrice" class="text-xl font-bold text-gray-300">—</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Change</span>
+                    <span id="priceChange" class="text-gray-300">—</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Volume</span>
+                    <span id="volume" class="text-gray-300">—</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">High / Low</span>
+                    <span id="highLow" class="text-gray-300">—</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Intraday Planetary Timeline (click on day) -->
+<div class="card mb-6" id="intradaySection" style="display: none;">
+    <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">Intraday Planetary Transits for <span id="selectedDate"></span></h3>
+    <div id="intradayTimeline" class="overflow-x-auto">
+        <table class="data-table w-full">
+            <thead>
+                <tr>
+                    <th>Time (UTC)</th>
+                    <th>Event</th>
+                    <th>Bodies</th>
+                    <th>Type</th>
+                    <th>Prediction Impact</th>
+                </tr>
+            </thead>
+            <tbody id="intradayBody">
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Comparison: Live vs Planetary Prediction History -->
+<div class="card mb-6">
+    <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">Prediction vs Actual — Track Record</h3>
+    <div id="trackRecordChart" style="height: 300px;"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+const DISCLAIMER = "{{ disclaimer }}";
+const METALS = {{ METALS_CFG | tojson }};
+const HORIZONS = {{ horizons | tojson }};
+const METAL = "{{ metal }}";
+const METAL_LABEL = "{{ metal_label }}";
+
+// Chart setup
+let chart, candleSeries, volumeSeries, planetarySeries = {};
+let ws = null;
+let priceHistory = [];
+let currentSymbol = METAL;
+let currentTimeframe = '5m';
+let currentHorizon = 30;
+let currentModel = 'market_macro';
+let intradayData = null;
+
+// Initialize chart
+function initChart() {
+    const container = document.getElementById('chartContainer');
+    chart = LightweightCharts.createChart(container, {
+        width: container.clientWidth,
+        height: 450,
+        layout: {
+            background: { color: '#0f1419' },
+            textColor: '#e8e8e8',
+        },
+        grid: {
+            vertLines: { color: 'rgba(255,255,255,0.05)' },
+            horzLines: { color: 'rgba(255,255,255,0.05)' },
+        },
+        crosshair: {
+            mode: LightweightCharts.CrosshairMode.Normal,
+        },
+        rightPriceScale: {
+            borderColor: 'rgba(255,255,255,0.1)',
+            scaleMargins: { top: 0.2, bottom: 0.1 },
+        },
+        timeScale: {
+            borderColor: 'rgba(255,255,255,0.1)',
+            timeVisible: true,
+            secondsVisible: false,
+        },
+    });
+
+    // Candle series
+    candleSeries = chart.addCandlestickSeries({
+        upColor: '#4ade80',
+        downColor: '#f87171',
+        borderVisible: false,
+        wickUpColor: '#4ade80',
+        wickDownColor: '#f87171',
+    });
+
+    // Volume series (hidden by default)
+    volumeSeries = chart.addHistogramSeries({
+        color: '#d4af3733',
+        priceFormat: { type: 'volume' },
+        priceScaleId: 'volume',
+        scaleMargins: { top: 0.8, bottom: 0 },
+    });
+    volumeSeries.priceScale().applyOptions({ visible: false });
+
+    // Add planetary prediction markers
+    planetarySeries.up = chart.addHistogramSeries({
+        color: '#4ade8080',
+        priceScaleId: 'planetary',
+    });
+    planetarySeries.down = chart.addHistogramSeries({
+        color: '#f8717180',
+        priceScaleId: 'planetary',
+    });
+    planetarySeries.up.priceScale().applyOptions({ visible: false });
+    planetarySeries.down.priceScale().applyOptions({ visible: false });
+
+    // Resize handler
+    window.addEventListener('resize', () => {
+        chart.applyOptions({ width: container.clientWidth });
+    });
+}
+
+// WebSocket connection
+function connectWebSocket() {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${protocol}//${window.location.host}/ws/live`);
+
+    ws.onopen = () => {
+        document.getElementById('statusDot').style.background = '#4ade80';
+        document.getElementById('statusText').textContent = 'Connected';
+    };
+
+    ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        handleWebSocketMessage(msg);
+    };
+
+    ws.onclose = () => {
+        document.getElementById('statusDot').style.background = '#f87171';
+        document.getElementById('statusText').textContent = 'Disconnected';
+        // Reconnect after 5 seconds
+        setTimeout(connectWebSocket, 5000);
+    };
+
+    ws.onerror = (err) => {
+        console.error('WebSocket error:', err);
+    };
+}
+
+function handleWebSocketMessage(msg) {
+    if (msg.type === 'price_update') {
+        const data = msg.data;
+        if (data.metal === currentSymbol) {
+            updateLiveQuote(data);
+            addPriceToChart(data);
+        }
+    } else if (msg.type === 'planetary_update') {
+        updatePlanetaryPositions(msg.data);
+    } else if (msg.type === 'heartbeat') {
+        document.getElementById('lastUpdate').textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+    }
+}
+
+function updateLiveQuote(data) {
+    document.getElementById('lastPrice').textContent = '$' + data.close.toFixed(2);
+    document.getElementById('highLow').textContent = '$' + data.high.toFixed(2) + ' / $' + data.low.toFixed(2);
+    document.getElementById('volume').textContent = (data.volume / 1000).toFixed(0) + 'K';
+}
+
+function addPriceToChart(data) {
+    const candleData = {
+        time: data.time,
+        open: data.open,
+        high: data.high,
+        low: data.low,
+        close: data.close,
+    };
+    candleSeries.update(candleData);
+
+    const volumeData = {
+        time: data.time,
+        value: data.volume,
+        color: data.close >= data.open ? '#4ade8033' : '#f8717133',
+    };
+    volumeSeries.update(volumeData);
+
+    priceHistory.push(candleData);
+    if (priceHistory.length > 500) priceHistory.shift();
+}
+
+function updatePlanetaryPositions(positions) {
+    const body = document.getElementById('planetaryBody');
+    const signNames = ['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
+
+    body.innerHTML = Object.entries(positions).map(([bodyName, data]) => {
+        const retro = data.retro ? '<span style="color:#f87171"> ℞</span>' : '';
+        const sign = signNames[data.sign] || data.sign;
+        return `<tr><td>${bodyName}</td><td>${data.lon}°</td><td>${sign}</td><td>${retro}</td></tr>`;
+    }).join('');
+}
+
+// Load predictions
+async function loadPredictions() {
+    try {
+        const url = `/api/forecast/${currentSymbol}/compare?horizon_days=${currentHorizon}`;
+        const resp = await fetch(url);
+        const data = await resp.json();
+
+        // Planetary only
+        const pl = data.configs.planetary_only;
+        if (pl && pl.prediction !== undefined) {
+            renderPrediction('pl', pl);
+        }
+
+        // Market + Macro
+        const mm = data.configs.market_macro;
+        if (mm && mm.prediction !== undefined) {
+            renderPrediction('mm', mm);
+        }
+
+        // Add planetary prediction markers to chart
+        addPlanetaryMarkers(data.configs);
+    } catch (e) {
+        console.error('Failed to load predictions:', e);
+    }
+}
+
+function renderPrediction(prefix, data) {
+    const pred = data.prediction;
+    const probs = data.probabilities;
+    const maxProb = Math.max(...Object.values(probs));
+    const color = pred === 1 ? '#4ade80' : pred === -1 ? '#f87171' : '#fbbf24';
+    const label = pred === 1 ? 'UP 📈' : pred === -1 ? 'DOWN 📉' : 'SIDEWAYS ↔️';
+
+    document.getElementById(prefix + 'Direction').textContent = label;
+    document.getElementById(prefix + 'Direction').style.color = color;
+    document.getElementById(prefix + 'Confidence').textContent = (maxProb * 100).toFixed(1) + '%';
+    document.getElementById(prefix + 'Confidence').style.color = color;
+    document.getElementById(prefix + 'Model').textContent = data.features_used + ' features';
+
+    const probEntries = Object.entries(probs).map(([k, v]) => {
+        const lbl = { '-1': 'DOWN', '0': 'SIDEWAYS', '1': 'UP' }[k];
+        return `${lbl}: ${(v * 100).toFixed(1)}%`;
+    });
+    document.getElementById(prefix + 'Probs').textContent = probEntries.join(' | ');
+}
+
+function addPlanetaryMarkers(configs) {
+    // Remove existing planetary markers
+    if (planetarySeries.up) planetarySeries.up.setData([]);
+    if (planetarySeries.down) planetarySeries.down.setData([]);
+
+    // Add markers from planetary_only config
+    const pl = configs.planetary_only;
+    if (pl && pl.planetary_positions) {
+        const markers = [];
+        Object.entries(pl.planetary_positions).forEach(([body, data]) => {
+            if (data.lon % 30 < 2 || data.lon % 30 > 28) { // Near sign boundaries
+                markers.push({
+                    time: Math.floor(Date.now() / 1000),
+                    position: 'belowBar',
+                    color: data.retro ? '#f87171' : '#d4af37',
+                    shape: 'circle',
+                    text: `${body}${data.retro ? '℞' : ''} ${data.lon.toFixed(0)}°`,
+                });
+            }
+        });
+        candleSeries.setMarkers(markers);
+    }
+}
+
+// Intraday planetary timeline (when clicking a day)
+async function loadIntradayTransits(date) {
+    try {
+        const resp = await fetch(`/api/planetary/intraday?date=${date}`);
+        const data = await resp.json();
+
+        document.getElementById('selectedDate').textContent = date;
+        document.getElementById('intradaySection').style.display = 'block';
+
+        const body = document.getElementById('intradayBody');
+        if (data.transits && data.transits.length > 0) {
+            body.innerHTML = data.transits.map(t => `
+                <tr>
+                    <td>${t.time}</td>
+                    <td>${t.event}</td>
+                    <td>${t.bodies.join(', ')}</td>
+                    <td>${t.type}</td>
+                    <td style="color: ${t.impact > 0 ? '#4ade80' : '#f87171'}">
+                        ${t.impact > 0 ? 'Bullish' : t.impact < 0 ? 'Bearish' : 'Neutral'}
+                    </td>
+                </tr>
+            `).join('');
+        } else {
+            body.innerHTML = '<tr><td colspan="5" class="text-center text-gray-400">No major transits this day</td></tr>';
+        }
+    } catch (e) {
+        console.error('Failed to load intraday transits:', e);
+    }
+}
+
+// Event handlers
+document.getElementById('symbolSelect').addEventListener('change', (e) => {
+    currentSymbol = e.target.value;
+    window.location.href = `/live/${currentSymbol}`;
+});
+
+document.getElementById('timeframeSelect').addEventListener('change', (e) => {
+    currentTimeframe = e.target.value;
+    // Reload chart with new timeframe
+    loadHistoricalData();
+});
+
+document.getElementById('horizonSelect').addEventListener('change', (e) => {
+    currentHorizon = parseInt(e.target.value);
+    loadPredictions();
+});
+
+document.getElementById('modelSelect').addEventListener('change', (e) => {
+    currentModel = e.target.value;
+    loadPredictions();
+});
+
+document.getElementById('refreshBtn').addEventListener('click', loadPredictions);
+
+document.getElementById('showVolume').addEventListener('change', (e) => {
+    volumeSeries.priceScale().applyOptions({ visible: e.target.checked });
+});
+
+document.getElementById('showPlanetary').addEventListener('change', (e) => {
+    planetarySeries.up.priceScale().applyOptions({ visible: e.target.checked });
+    planetarySeries.down.priceScale().applyOptions({ visible: e.target.checked });
+});
+
+// Load historical data for chart
+async function loadHistoricalData() {
+    try {
+        const resp = await fetch(`/api/metals/${currentSymbol}?limit=500`);
+        const data = await resp.json();
+
+        if (data.data && data.data.length > 0) {
+            const candles = data.data.map(d => ({
+                time: Math.floor(new Date(d.date).getTime() / 1000),
+                open: d.price, // Simplified - would need OHLC from API
+                high: d.price * 1.002,
+                low: d.price * 0.998,
+                close: d.price,
+            }));
+            candleSeries.setData(candles);
+            priceHistory = candles;
+        }
+    } catch (e) {
+        console.error('Failed to load historical data:', e);
+    }
+}
+
+// Initialize
+initChart();
+connectWebSocket();
+loadHistoricalData();
+loadPredictions();
+
+// Cleanup on unload
+window.addEventListener('beforeunload', () => {
+    if (ws) ws.close();
+});
+</script>
+{% endblock %}

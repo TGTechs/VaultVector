@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">Directional Forecast — {{ metal_label }}</h3>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div>
+            <label class="text-sm text-gray-400">Metal</label>
+            <select id="metalSelect" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white">
+                {% for m, cfg in METALS_CFG.items() %}
+                <option value="{{ m }}" {% if m == metal %}selected{% endif %}>{{ cfg.label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="text-sm text-gray-400">Horizon</label>
+            <select id="horizonSelect" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white">
+                {% for h in horizons %}
+                <option value="{{ h }}" {% if h == horizon %}selected{% endif %}>{{ h }} day{% if h > 1 %}s{% endif %}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="text-sm text-gray-400">Date</label>
+            <input type="date" id="dateInput" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white" value="{{ today }}">
+        </div>
+    </div>
+    <button id="refreshBtn" class="px-4 py-2 bg-gold-500 text-black rounded hover:bg-gold-400 transition">Refresh Predictions</button>
+</div>
+
+<!-- Side-by-side comparison: Market+Macro vs Planetary -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6" id="compareContainer">
+    <!-- Market + Macro (News/Economy) -->
+    <div class="card" id="marketMacroCard">
+        <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">📈 Market + Macro (Historic Data & Global News)</h3>
+        <div class="space-y-3" id="marketMacroContent">
+            <div class="flex">
+                <span class="text-gray-400">Status:</span>
+                <span id="mmStatus" class="text-gray-300">Loading...</span>
+            </div>
+            <div class="flex">
+                <span class="text-gray-400">Prediction:</span>
+                <span id="mmPrediction" class="text-xl font-bold"></span>
+            </div>
+            <div class="flex">
+                <span class="text-gray-400">Confidence:</span>
+                <span id="mmConfidence" class="text-gray-300"></span>
+            </div>
+            <div class="flex">
+                <span class="text-gray-400">Features Used:</span>
+                <span id="mmFeatures" class="text-gray-300"></span>
+            </div>
+            <div id="mmProbs" class="text-sm text-gray-400"></div>
+        </div>
+    </div>
+
+    <!-- Planetary Only -->
+    <div class="card" id="planetaryCard">
+        <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-silver);">🪐 Planetary Positions & Transits</h3>
+        <div class="space-y-3" id="planetaryContent">
+            <div class="flex">
+                <span class="text-gray-400">Status:</span>
+                <span id="plStatus" class="text-gray-300">Loading...</span>
+            </div>
+            <div class="flex">
+                <span class="text-gray-400">Prediction:</span>
+                <span id="plPrediction" class="text-xl font-bold"></span>
+            </div>
+            <div class="flex">
+                <span class="text-gray-400">Confidence:</span>
+                <span id="plConfidence" class="text-gray-300"></span>
+            </div>
+            <div class="flex">
+                <span class="text-gray-400">Features Used:</span>
+                <span id="plFeatures" class="text-gray-300"></span>
+            </div>
+            <div id="plProbs" class="text-sm text-gray-400"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Full Ablation Comparison Table -->
+<div class="card">
+    <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">Full Ablation Comparison (All Configs)</h3>
+    <div class="overflow-x-auto">
+        <table class="data-table" id="ablationTable">
+            <thead>
+                <tr>
+                    <th>Config</th>
+                    <th>Prediction</th>
+                    <th>Confidence</th>
+                    <th>Features</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="ablationBody">
+                <tr><td colspan="5" class="text-center text-gray-400">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Planetary Positions for the selected date -->
+<div class="card">
+    <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-silver);">Planetary Positions on {{ today }}</h3>
+    <div id="planetaryPositions" class="text-sm text-gray-400">Loading...</div>
+</div>
+
+<div class="card">
+    <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">Quick Links</h3>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+        <a href="/prices/{{ metal }}" class="feature-card block">
+            <h4 class="font-semibold">Prices</h4>
+            <p class="text-sm text-gray-400">View price history and chart</p>
+        </a>
+        <a href="/planetary" class="feature-card block">
+            <h4 class="font-semibold">Planetary</h4>
+            <p class="text-sm text-gray-400">Current and historical planetary positions</p>
+        </a>
+        <a href="/" class="feature-card block">
+            <h4 class="font-semibold">Home</h4>
+            <p class="text-sm text-gray-400">Dashboard overview and quick stats</p>
+        </a>
+    </div>
+</div>
+
+<script>
+const DISCLAIMER = "{{ disclaimer }}";
+const METALS = {{ METALS_CFG | tojson }};
+const HORIZONS = {{ horizons | tojson }};
+const TODAY = "{{ today }}";
+
+let currentMetal = "{{ metal }}";
+let currentHorizon = {{ horizon }};
+let currentDate = TODAY;
+
+function predictionColor(pred) {
+    if (pred === 1) return '#4ade80';   // UP - green
+    if (pred === -1) return '#f87171';  // DOWN - red
+    return '#fbbf24';                    // SIDEWAYS - amber
+}
+
+function predictionLabel(pred) {
+    if (pred === 1) return 'UP 📈';
+    if (pred === -1) return 'DOWN 📉';
+    return 'SIDEWAYS ↔️';
+}
+
+function renderPrediction(cardId, data) {
+    const statusEl = document.getElementById(cardId + 'Status');
+    const predEl = document.getElementById(cardId + 'Prediction');
+    const confEl = document.getElementById(cardId + 'Confidence');
+    const featEl = document.getElementById(cardId + 'Features');
+    const probsEl = document.getElementById(cardId + 'Probs');
+
+    if (data.status === 'model_not_trained' || data.error) {
+        statusEl.textContent = data.error || 'Model not trained';
+        statusEl.style.color = '#f87171';
+        predEl.textContent = '—';
+        confEl.textContent = '—';
+        featEl.textContent = '—';
+        probsEl.textContent = '';
+        return;
+    }
+
+    statusEl.textContent = 'Model loaded';
+    statusEl.style.color = '#4ade80';
+
+    const pred = data.prediction;
+    const probs = data.probabilities;
+    const maxProb = Math.max(...Object.values(probs));
+    const color = predictionColor(pred);
+
+    predEl.textContent = predictionLabel(pred);
+    predEl.style.color = color;
+
+    confEl.textContent = (maxProb * 100).toFixed(1) + '%';
+    confEl.style.color = color;
+
+    featEl.textContent = data.features_used + ' features';
+
+    // Show probabilities
+    const probEntries = Object.entries(probs).map(([k, v]) => {
+        const label = { '-1': 'DOWN', '0': 'SIDEWAYS', '1': 'UP' }[k];
+        return `${label}: ${(v * 100).toFixed(1)}%`;
+    });
+    probsEl.textContent = probEntries.join(' | ');
+}
+
+function renderAblationTable(configs) {
+    const body = document.getElementById('ablationBody');
+    body.innerHTML = '';
+
+    const configOrder = ['market_only', 'market_macro', 'market_macro_planetary', 'planetary_only'];
+    const configLabels = {
+        'market_only': 'Market Only',
+        'market_macro': 'Market + Macro',
+        'market_macro_planetary': 'Market + Macro + Planetary',
+        'planetary_only': 'Planetary Only',
+    };
+
+    configOrder.forEach(key => {
+        const data = configs[key];
+        const row = document.createElement('tr');
+
+        if (data.status === 'model_not_trained' || data.error) {
+            row.innerHTML = `
+                <td>${configLabels[key]}</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td style="color: #f87171">${data.error || 'Not trained'}</td>
+            `;
+        } else {
+            const pred = data.prediction;
+            const probs = data.probabilities;
+            const maxProb = Math.max(...Object.values(probs));
+            const color = predictionColor(pred);
+            row.innerHTML = `
+                <td>${configLabels[key]}</td>
+                <td style="color: ${color}; font-weight: bold;">${predictionLabel(pred)}</td>
+                <td style="color: ${color};">${(maxProb * 100).toFixed(1)}%</td>
+                <td>${data.features_used}</td>
+                <td style="color: #4ade80;">Loaded</td>
+            `;
+        }
+        body.appendChild(row);
+    });
+}
+
+function renderPlanetaryPositions(positions) {
+    const container = document.getElementById('planetaryPositions');
+    if (!positions || Object.keys(positions).length === 0) {
+        container.textContent = 'Planetary positions unavailable';
+        return;
+    }
+    const rows = Object.entries(positions).map(([body, data]) => {
+        const retro = data.retro ? ' <span style="color: #f87171;">(R)</span>' : '';
+        return `<tr><td>${body}</td><td>${data.lon.toFixed(2)}°</td><td>${data.sign}</td><td>${retro}</td></tr>`;
+    }).join('');
+    container.innerHTML = `
+        <table class="data-table">
+            <thead><tr><th>Body</th><th>Longitude</th><th>Sign</th><th>Retrograde</th></tr></thead>
+            <tbody>${rows}</tbody>
+        </table>
+    `;
+}
+
+async function loadPredictions() {
+    try {
+        const url = `/api/forecast/${currentMetal}/compare?horizon_days=${currentHorizon}&date=${currentDate}`;
+        const resp = await fetch(url);
+        const data = await resp.json();
+
+        // Render side-by-side cards
+        renderPrediction('mm', data.configs.market_macro || { status: 'model_not_trained' });
+        renderPrediction('pl', data.configs.planetary_only || { status: 'model_not_trained' });
+
+        // Render full ablation table
+        renderAblationTable(data.configs);
+
+        // Render planetary positions
+        if (data.configs.market_macro_planetary && data.configs.market_macro_planetary.planetary_positions) {
+            renderPlanetaryPositions(data.configs.market_macro_planetary.planetary_positions);
+        }
+    } catch (e) {
+        console.error('Failed to load predictions:', e);
+        document.getElementById('mmStatus').textContent = 'Error loading predictions';
+        document.getElementById('mmStatus').style.color = '#f87171';
+        document.getElementById('plStatus').textContent = 'Error loading predictions';
+        document.getElementById('plStatus').style.color = '#f87171';
+    }
+}
+
+document.getElementById('metalSelect').addEventListener('change', (e) => {
+    currentMetal = e.target.value;
+    loadPredictions();
+});
+
+document.getElementById('horizonSelect').addEventListener('change', (e) => {
+    currentHorizon = parseInt(e.target.value);
+    loadPredictions();
+});
+
+document.getElementById('dateInput').addEventListener('change', (e) => {
+    currentDate = e.target.value;
+    loadPredictions();
+});
+
+document.getElementById('refreshBtn').addEventListener('click', loadPredictions);
+
+// Initial load
+loadPredictions();
+</script>
+{% endblock %}

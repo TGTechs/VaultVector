@@ -1,0 +1,172 @@
+project:
+  timezone_display: Asia/Kolkata
+  data_dir: data
+
+metals:
+  gold:   {spot: "GC=F", label: "Gold (COMEX)"}
+  silver: {spot: "SI=F", label: "Silver (COMEX)"}
+
+market_tickers:
+  # Indian Market
+  usdinr: "USDINR=X"
+  nifty: "^NSEI"
+  banknifty: "^NSEBANK"
+  sensex: "^BSESN"
+  nifty_it: "^CNXIT"
+  nifty_pharma: "^CNXPHARMA"
+  nifty_auto: "^CNXAUTO"
+  nifty_finserv: "^CNXFIN"
+  nifty_midcap: "^NSEMDCP50"
+  nifty_smallcap: "^NSESMCP50"
+  nifty_metal: "^CNXMETAL"
+  nifty_pharma: "^CNXPHARMA"
+  nifty_auto: "^CNXAUTO"
+  nifty_fmcg: "^CNXFMCG"
+  nifty_realty: "^CNXREALTY"
+  nifty_energy: "^CNXENERGY"
+  nifty_psu_bank: "^CNXPSBANK"
+  nifty_private_bank: "^CNXPVTBANK"
+  india_vix: "^INDIAVIX"
+  # US Market
+  dxy: "DX-Y.NYB"
+  vix: "^VIX"
+  sp500: "^GSPC"
+  nasdaq: "^IXIC"
+  dow: "^DJI"
+  russell2000: "^RUT"
+  # Commodities & ETFs
+  brent: "BZ=F"
+  copper: "HG=F"
+  gld: "GLD"
+  slv: "SLV"
+  uso: "USO"
+  uup: "UUP"
+  # Volatility
+  vvix: "^VVIX"
+
+# NSE Specific Symbols (for direct NSE API access)
+nse_symbols:
+  # Indices
+  nifty: "NIFTY 50"
+  banknifty: "NIFTY BANK"
+  finnifty: "NIFTY FIN SERVICE"
+  midcapnifty: "NIFTY MIDCAP 50"
+  smallcapnifty: "NIFTY SMLCAP 50"
+  niftyit: "NIFTY IT"
+  niftypharma: "NIFTY PHARMA"
+  niftyauto: "NIFTY AUTO"
+  niftyfmcg: "NIFTY FMCG"
+  niftymetal: "NIFTY METAL"
+  niftyrealty: "NIFTY REALTY"
+  niftyenergy: "NIFTY ENERGY"
+  niftypsubank: "NIFTY PSU BANK"
+  niftyprivatebank: "NIFTY PVT BANK"
+  vix: "INDIA VIX"
+  # Top Equity
+  RELIANCE: "RELIANCE"
+  TCS: "TCS"
+  HDFCBANK: "HDFCBANK"
+  ICICIBANK: "ICICIBANK"
+  HINDUNILVR: "HINDUNILVR"
+  INFY: "INFY"
+  ITC: "ITC"
+  SBIN: "SBIN"
+  BHARTIARTL: "BHARTIARTL"
+  BAJFINANCE: "BAJFINANCE"
+  KOTAKBANK: "KOTAKBANK"
+  LT: "LT"
+  AXISBANK: "AXISBANK"
+  ASIANPAINT: "ASIANPAINT"
+  MARUTI: "MARUTI"
+  SUNPHARMA: "SUNPHARMA"
+  TITAN: "TITAN"
+  ULTRACEMCO: "ULTRACEMCO"
+  NESTLEIND: "NESTLEIND"
+  POWERGRID: "POWERGRID"
+  NTPC: "NTPC"
+  TECHM: "TECHM"
+  WIPRO: "WIPRO"
+  TATAMOTORS: "TATAMOTORS"
+  BAJAJFINSV: "BAJAJFINSV"
+  HCLTECH: "HCLTECH"
+  ADANIENT: "ADANIENT"
+  ADANIPORTS: "ADANIPORTS"
+  COALINDIA: "COALINDIA"
+  ONGC: "ONGC"
+  TATASTEEL: "TATASTEEL"
+  JSWSTEEL: "JSWSTEEL"
+  GRASIM: "GRASIM"
+  INDUSINDBK: "INDUSINDBK"
+  CIPLA: "CIPLA"
+  DRREDDY: "DRREDDY"
+  EICHERMOT: "EICHERMOT"
+  APOLLOHOSP: "APOLLOHOSP"
+  DIVISLAB: "DIVISLAB"
+  BPCL: "BPCL"
+  HINDALCO: "HINDALCO"
+  TATACONSUM: "TATACONSUM"
+  BRITANNIA: "BRITANNIA"
+  HEROMOTOCO: "HEROMOTOCO"
+  UPL: "UPL"
+  SBILIFE: "SBILIFE"
+  HDFCLIFE: "HDFCLIFE"
+
+fred_series:
+  us10y: DGS10
+  us2y: DGS2
+  real10y: DFII10
+  fedfunds: FEDFUNDS
+  cpi: CPIAUCSL
+  breakeven10y: T10YIE
+
+# Indian Macro (RBI, MOSPI)
+india_macro_series:
+  repo_rate: "REPO_RATE"
+  reverse_repo: "REVERSE_REPO"
+  cpi_india: "CPI_INDIA"
+  wpi_india: "WPI_INDIA"
+  iip: "IIP"
+  gdp: "GDP_INDIA"
+  fiscal_deficit: "FISCAL_DEFICIT"
+  current_account: "CAD"
+  forex_reserves: "FOREX_RESERVES"
+  money_supply_m3: "M3"
+
+history_start: "2005-01-01"
+
+forecast:
+  horizons_days: [1, 5, 21, 30]   # next-day, 1 week, 1 month, next month
+  sideways_threshold: 0.003       # +/-0.3% treated as sideways (scaled per horizon)
+
+planetary:
+  sidereal: true                  # false = tropical
+  ayanamsa: lahiri
+  bodies: [sun, moon, mercury, venus, mars, jupiter, saturn, uranus, neptune, pluto, rahu, ketu]
+
+validation:
+  n_splits: 8
+  min_train_days: 1260            # about 5 years
+  gap_days: 21                    # embargo to avoid overlap leakage
+
+# NSE MCP Configuration (set via environment variables)
+nse_mcp:
+  enabled: true
+  api_key_env: "NSE_MCP_API_KEY"
+  api_secret_env: "NSE_MCP_API_SECRET"
+  endpoint_env: "NSE_MCP_ENDPOINT"
+  # Default endpoint (override via env)
+  default_endpoint: "https://api.nseindia.com/mcp"
+
+# Data Source Priority
+data_sources:
+  nse:
+    priority: 1
+    mcp_enabled: true
+    public_api_enabled: true
+    yfinance_fallback: true
+  yahoo:
+    priority: 2
+    enabled: true
+  fred:
+    priority: 3
+    enabled: true

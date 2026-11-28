@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">Current Planetary Positions</h3>
+        {% if live_positions %}
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Body</th>
+                    <th>Longitude</th>
+                    <th>Sign</th>
+                    <th>Retrograde</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for body in live_positions %}
+                <tr>
+                    <td>{{ body.body }}</td>
+                    <td>{{ body.longitude }}</td>
+                    <td>{{ body.sign }}</td>
+                    <td>{% if body.retrograde %}Yes{% else %}No{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-gray-400">Planetary features unavailable. Install with <code class="text-gold">pip install -e ".[planetary]"</code></p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">Configuration</h3>
+        <div class="space-y-3">
+            <div class="flex justify-between">
+                <span class="text-gray-400">Zodiac System</span>
+                <span class="text-gray-300">{{ pln_config.sidereal and 'Sidereal' or 'Tropical' }}</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-gray-400">Ayanamsa</span>
+                <span class="text-gray-300">{{ pln_config.ayanamsa }}</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-gray-400">Bodies</span>
+                <span class="text-gray-300">{{ pln_config.bodies }}</span>
+            </div>
+            {% if pln_available %}
+            <div class="flex justify-between">
+                <span class="text-gray-400">Historical Features</span>
+                <span class="text-gray-300">{{ pln_rows }} rows</span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

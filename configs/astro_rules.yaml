@@ -1,0 +1,9 @@
+# Owner-defined astrological rules, versioned and tested objectively via ablation.
+# Each rule becomes a binary or scored feature prefixed with pln_rule_.
+version: 1
+rules: []
+# Example (disabled):
+# - name: venus_retrograde
+#   metal: gold
+#   type: retrograde
+#   body: venus

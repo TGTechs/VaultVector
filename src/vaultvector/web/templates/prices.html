@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <h3 class="text-lg font-semibold mb-4" style="color: var(--accent-gold);">{{ metal_label }} Price Chart</h3>
+    {% if latest_price %}
+    <div class="mb-4">
+        <span class="text-gray-400">Latest Price: </span>
+        <span class="text-2xl font-bold" style="color: var(--accent-gold);">${{ latest_price }}</span>
+    </div>
+    {% endif %}
+    {% if chart_data.labels %}
+    <div class="chart-container">
+        <canvas id="priceChart"></canvas>
+    </div>
+    <script>
+        const ctx = document.getElementById('priceChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'line',
+            data: {{ chart_data | tojson }},
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        labels: { color: '#e8e8e8' }
+                    },
+                    tooltip: {
+                        mode: 'index',
+                        intersect: false,
+                        callbacks: {
+                            label: function(context) {
+                                return context.dataset.label + ': $' + context.parsed.y.toFixed(2);
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: '#8a8a8a', maxRotation: 0, autoSkip: true, maxTicksLimit: 10 },
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    },
+                    y: {
+                        ticks: { color: '#8a8a8a', callback: function(v) { return '$' + v.toFixed(2); } },
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    }
+                }
+            }
+        });
+    </script>
+    {% else %}
+    <p class="text-gray-400">No price data available. Run <code class="text-gold">make ingest</code> to download data.</p>
+    {% endif %}
+</div>
+{% endblock %}

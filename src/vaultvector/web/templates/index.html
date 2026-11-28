@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <h3 class="section-title">Market Overview</h3>
+    {% if stats %}
+    <div class="stats-grid">
+        {% for metal, data in stats.items() %}
+        <div class="stat-card">
+            <div class="stat-value">{{ data.label }}: ${{ data.price }}</div>
+            <div class="text-sm" style="color: var(--text-muted);">{{ data.days }} trading days</div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-gray-400">No price data available. Run <code class="text-gold">make ingest</code> to download data.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3 class="section-title">Planetary Data</h3>
+    {% if planetary_available %}
+    <p class="text-gray-400">{{ planetary_rows }} days of planetary positions available.</p>
+    <p class="text-sm" style="color: var(--text-muted);">{{ planetary_config.sidereal | capitalize }} zodiac ({{ planetary_config.ayanamsa }} ayanamsa) | Bodies: {{ planetary_config.bodies }}</p>
+    <p class="mt-2"><a href="/planetary" class="nav-link">View Planetary Positions →</a></p>
+    {% else %}
+    <p class="text-gray-400">Planetary data not yet generated. Run <code class="text-gold">make ingest</code> to generate planetary features.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3 class="section-title">Quick Links</h3>
+    <div class="feature-grid">
+        <div class="feature-card">
+            <h4 style="color: var(--accent-gold);">Price Charts</h4>
+            <p class="text-sm text-gray-400">View historical gold and silver price charts.</p>
+            <p class="mt-2"><a href="/prices/gold" class="nav-link">Gold Prices →</a></p>
+            <p><a href="/prices/silver" class="nav-link">Silver Prices →</a></p>
+        </div>
+        <div class="feature-card">
+            <h4 style="color: var(--accent-silver);">Planetary Positions</h4>
+            <p class="text-sm text-gray-400">Current and historical planetary positions with aspects.</p>
+            <p class="mt-2"><a href="/planetary" class="nav-link">View Planetary →</a></p>
+        </div>
+        <div class="feature-card">
+            <h4 style="color: var(--accent-gold);">Forecast</h4>
+            <p class="text-sm text-gray-400">Directional forecast with ablation study results.</p>
+            <p class="mt-2"><a href="/forecast" class="nav-link">View Forecast →</a></p>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h3 class="section-title">Getting Started</h3>
+    <p class="text-gray-400 mb-4">To populate data and run the full pipeline:</p>
+    <pre class="text-sm bg-black/50 p-4 rounded overflow-x-auto"><code># 1. Install dependencies
+make install
+
+# 2. Add FRED_API_KEY to .env file
+# 3. Run daily ingestion pipeline (downloads prices, macro, planetary)
+make ingest
+
+# 4. Run model training (requires ml extra)
+pip install -e ".[ml]"
+python -m vaultvector.models.baseline
+</code></pre>
+</div>
+{% endblock %}

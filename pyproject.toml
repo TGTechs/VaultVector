@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vaultvector"
+version = "0.1.0"
+description = "Gold and silver data, global conditions and planetary features for price and movement forecasting"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.1",
+    "numpy>=1.26",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+data = ["yfinance>=0.2.40", "fredapi>=0.5.2", "pyarrow>=15", "duckdb>=0.10", "pandera>=0.19"]
+ml = ["scikit-learn>=1.4", "lightgbm>=4.3", "statsmodels>=0.14", "arch>=7.0", "shap>=0.45", "mapie>=0.8", "mlflow>=2.12"]
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "jinja2>=3.1"]
+dashboard = ["streamlit>=1.33", "plotly>=5.20"]
+flows = ["prefect>=2.19"]
+planetary = ["pyswisseph>=2.10"]
+planetary_pure = ["skyfield>=1.48"]  # Pure Python, no compilation needed (cross-platform)
+dev = ["pytest>=8.0", "ruff>=0.4"]
+web = ["vaultvector[api]"]
+all = ["vaultvector[data,ml,api,dashboard,flows,planetary,dev]"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]

@@ -1,0 +1,167 @@
+version: '3.8'
+
+services:
+  # TimescaleDB for time-series market data
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: vaultvector_timescaledb
+    environment:
+      POSTGRES_USER: vaultvector
+      POSTGRES_PASSWORD: vaultvector
+      POSTGRES_DB: vaultvector
+    ports:
+      - "5432:5432"
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+      - ./sql/init_timescaledb.sql:/docker-entrypoint-initdb.d/init_timescaledb.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vaultvector -d vaultvector"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vaultvector_network
+
+  # Redis for caching, pub/sub, session storage
+  redis:
+    image: redis:7-alpine
+    container_name: vaultvector_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vaultvector_network
+
+  # MinIO for model artifacts, file storage
+  minio:
+    image: minio/minio:latest
+    container_name: vaultvector_minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: vaultvector
+      MINIO_ROOT_PASSWORD: vaultvector123
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    networks:
+      - vaultvector_network
+
+  # FastAPI Backend
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vaultvector_api
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://vaultvector:vaultvector@timescaledb:5432/vaultvector
+      - REDIS_URL=redis://redis:6379/0
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=vaultvector
+      - MINIO_SECRET_KEY=vaultvector123
+      - MINIO_BUCKET=vaultvector
+      - FRED_API_KEY=${FRED_API_KEY}
+      - NSE_API_KEY=${NSE_API_KEY}
+      - NSE_API_SECRET=${NSE_API_SECRET}
+      - NSE_MCP_ENDPOINT=${NSE_MCP_ENDPOINT}
+      - SECRET_KEY=${SECRET_KEY}
+      - ENVIRONMENT=development
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src:ro
+      - ./configs:/app/configs:ro
+      - ./data:/app/data
+    networks:
+      - vaultvector_network
+
+  # Frontend (React + Vite)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: vaultvector_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_URL=http://localhost:8000
+      - VITE_WS_URL=ws://localhost:8000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - vaultvector_network
+
+  # Celery Worker for async tasks (ML training, data ingestion)
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vaultvector_worker
+    command: celery -A vaultvector.tasks.celery_app worker --loglevel=info --concurrency=4
+    environment:
+      - DATABASE_URL=postgresql://vaultvector:vaultvector@timescaledb:5432/vaultvector
+      - REDIS_URL=redis://redis:6379/0
+      - FRED_API_KEY=${FRED_API_KEY}
+      - NSE_API_KEY=${NSE_API_KEY}
+      - NSE_API_SECRET=${NSE_API_SECRET}
+      - NSE_MCP_ENDPOINT=${NSE_MCP_ENDPOINT}
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src:ro
+      - ./configs:/app/configs:ro
+      - ./data:/app/data
+    networks:
+      - vaultvector_network
+
+  # Celery Beat for scheduled tasks
+  beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vaultvector_beat
+    command: celery -A vaultvector.tasks.celery_app beat --loglevel=info
+    environment:
+      - DATABASE_URL=postgresql://vaultvector:vaultvector@timescaledb:5432/vaultvector
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src:ro
+      - ./configs:/app/configs:ro
+    networks:
+      - vaultvector_network
+
+volumes:
+  timescaledb_data:
+  redis_data:
+  minio_data:
+
+networks:
+  vaultvector_network:
+    driver: bridge
